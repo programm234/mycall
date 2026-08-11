@@ -4,50 +4,45 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Мой голосовой звонок</title>
+    <title>Мой звонок</title>
 
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 
     <style>
         body {
             margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
             background: #111827;
             color: white;
             font-family: Arial, sans-serif;
-            text-align: center;
-            padding: 50px 20px;
         }
 
         .box {
+            width: 90%;
             max-width: 500px;
-            margin: auto;
             background: #1f2937;
             padding: 30px;
             border-radius: 20px;
+            text-align: center;
+            box-sizing: border-box;
         }
 
         h1 {
-            font-size: 32px;
-        }
-
-        input {
-            width: 90%;
-            padding: 14px;
-            border-radius: 10px;
-            border: none;
-            margin: 8px;
-            font-size: 16px;
+            margin-top: 0;
         }
 
         button {
-            padding: 14px 22px;
-            margin: 8px;
-            border: none;
-            border-radius: 10px;
-            background: #2563eb;
-            color: white;
+            border: 0;
+            border-radius: 12px;
+            padding: 14px 20px;
+            margin: 7px;
             font-size: 16px;
             cursor: pointer;
+            color: white;
+            background: #2563eb;
         }
 
         button:hover {
@@ -58,17 +53,34 @@
             background: #dc2626;
         }
 
-        #myId {
-            font-size: 24px;
-            font-weight: bold;
-            color: #60a5fa;
-            margin: 20px;
-            word-break: break-all;
+        #hangup:hover {
+            background: #b91c1c;
         }
 
         #status {
-            color: #9ca3af;
-            margin: 20px;
+            margin-top: 20px;
+            color: #d1d5db;
+        }
+
+        #invite {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            border-radius: 10px;
+            border: 0;
+            margin-top: 10px;
+            background: #374151;
+            color: white;
+        }
+
+        #myId {
+            color: #60a5fa;
+            word-break: break-all;
+            margin: 10px;
+        }
+
+        .hidden {
+            display: none;
         }
     </style>
 </head>
@@ -79,30 +91,36 @@
 
     <h1>📞 Мой звонок</h1>
 
-    <p>Твой код:</p>
+    <p id="status">Подключаемся...</p>
 
-    <div id="myId">Создаём код...</div>
+    <div id="hostPanel" class="hidden">
 
-    <button id="copy">📋 Скопировать код</button>
+        <p>Твой звонок готов! 🎉</p>
 
-    <hr>
+        <button id="copyInvite">
+            🔗 Скопировать приглашение
+        </button>
 
-    <input
-        id="friendId"
-        placeholder="Введи код друга"
-    >
+        <p>Можешь отправить эту ссылку другу.</p>
 
-    <br>
+        <p>Твой код:</p>
+        <div id="myId"></div>
 
-    <button id="call">
-        📞 Позвонить
-    </button>
+    </div>
+
+    <div id="guestPanel" class="hidden">
+
+        <p>🔗 Ты вошёл по приглашению.</p>
+
+        <button id="join">
+            🎤 Подключиться к звонку
+        </button>
+
+    </div>
 
     <button id="hangup">
-        🔴 Завершить
+        🔴 Завершить звонок
     </button>
-
-    <p id="status">Подключаемся...</p>
 
 </div>
 
@@ -111,37 +129,59 @@
 <script>
 
 let peer;
-let localStream;
-let currentCall;
+let localStream = null;
+let currentCall = null;
 
-const myId = document.getElementById("myId");
-const friendId = document.getElementById("friendId");
 const status = document.getElementById("status");
+const myId = document.getElementById("myId");
+const hostPanel = document.getElementById("hostPanel");
+const guestPanel = document.getElementById("guestPanel");
 const remoteAudio = document.getElementById("remoteAudio");
+
+
+// Проверяем, пришёл ли человек по приглашению
+const params = new URLSearchParams(window.location.search);
+const hostId = params.get("call");
+
+
+// Если есть ?call=..., это гость
+const isGuest = !!hostId;
 
 
 // Создаём Peer
 peer = new Peer();
 
 
-// Когда получили свой код
 peer.on("open", id => {
 
-    myId.textContent = id;
+    if (isGuest) {
 
-    status.textContent =
-        "✅ Готово! Отправь этот код другу.";
+        guestPanel.classList.remove("hidden");
+
+        status.textContent =
+            "Готов подключиться к звонку.";
+
+    } else {
+
+        hostPanel.classList.remove("hidden");
+
+        myId.textContent = id;
+
+        status.textContent =
+            "🟢 Звонок готов!";
+
+    }
 
 });
 
 
-// Когда друг звонит нам
+// Если кто-то звонит владельцу страницы
 peer.on("call", async call => {
 
     try {
 
         status.textContent =
-            "📞 Входящий звонок!";
+            "📞 Входящий звонок...";
 
         localStream =
             await navigator.mediaDevices.getUserMedia({
@@ -166,25 +206,16 @@ peer.on("call", async call => {
         console.error(error);
 
         status.textContent =
-            "❌ Не удалось получить микрофон.";
+            "❌ Нет доступа к микрофону.";
 
     }
 
 });
 
 
-// Позвонить другу
-document.getElementById("call").onclick =
+// Гость нажал «Подключиться»
+document.getElementById("join").onclick =
 async () => {
-
-    const id = friendId.value.trim();
-
-    if (!id) {
-
-        alert("Введи код друга.");
-
-        return;
-    }
 
     try {
 
@@ -194,10 +225,10 @@ async () => {
             });
 
         status.textContent =
-            "📞 Звоним другу...";
+            "📞 Подключаемся...";
 
         const call =
-            peer.call(id, localStream);
+            peer.call(hostId, localStream);
 
         currentCall = call;
 
@@ -222,7 +253,36 @@ async () => {
         console.error(error);
 
         status.textContent =
-            "❌ Не удалось начать звонок.";
+            "❌ Не удалось получить микрофон.";
+
+    }
+
+};
+
+
+// Скопировать приглашение
+document.getElementById("copyInvite").onclick =
+async () => {
+
+    const invite =
+        window.location.origin +
+        window.location.pathname +
+        "?call=" +
+        encodeURIComponent(myId.textContent);
+
+    try {
+
+        await navigator.clipboard.writeText(invite);
+
+        status.textContent =
+            "🔗 Приглашение скопировано!";
+
+    } catch {
+
+        prompt(
+            "Скопируй эту ссылку:",
+            invite
+        );
 
     }
 
@@ -234,8 +294,10 @@ document.getElementById("hangup").onclick =
 () => {
 
     if (currentCall) {
+
         currentCall.close();
         currentCall = null;
+
     }
 
     if (localStream) {
@@ -245,36 +307,13 @@ document.getElementById("hangup").onclick =
         });
 
         localStream = null;
+
     }
 
     remoteAudio.srcObject = null;
 
     status.textContent =
         "🔴 Звонок завершён.";
-
-};
-
-
-// Копировать свой код
-document.getElementById("copy").onclick =
-async () => {
-
-    try {
-
-        await navigator.clipboard.writeText(
-            myId.textContent
-        );
-
-        status.textContent =
-            "📋 Код скопирован!";
-
-    } catch {
-
-        alert(
-            "Не получилось скопировать. Скопируй код вручную."
-        );
-
-    }
 
 };
 
