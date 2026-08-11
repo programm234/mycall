@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Мой голосовой звонок</title>
+
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            background: #111827;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 50px 20px;
+        }
+
+        .box {
+            max-width: 500px;
+            margin: auto;
+            background: #1f2937;
+            padding: 30px;
+            border-radius: 20px;
+        }
+
+        h1 {
+            font-size: 32px;
+        }
+
+        input {
+            width: 90%;
+            padding: 14px;
+            border-radius: 10px;
+            border: none;
+            margin: 8px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 14px 22px;
+            margin: 8px;
+            border: none;
+            border-radius: 10px;
+            background: #2563eb;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        #hangup {
+            background: #dc2626;
+        }
+
+        #myId {
+            font-size: 24px;
+            font-weight: bold;
+            color: #60a5fa;
+            margin: 20px;
+            word-break: break-all;
+        }
+
+        #status {
+            color: #9ca3af;
+            margin: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="box">
+
+    <h1>📞 Мой звонок</h1>
+
+    <p>Твой код:</p>
+
+    <div id="myId">Создаём код...</div>
+
+    <button id="copy">📋 Скопировать код</button>
+
+    <hr>
+
+    <input
+        id="friendId"
+        placeholder="Введи код друга"
+    >
+
+    <br>
+
+    <button id="call">
+        📞 Позвонить
+    </button>
+
+    <button id="hangup">
+        🔴 Завершить
+    </button>
+
+    <p id="status">Подключаемся...</p>
+
+</div>
+
+<audio id="remoteAudio" autoplay></audio>
+
+<script>
+
+let peer;
+let localStream;
+let currentCall;
+
+const myId = document.getElementById("myId");
+const friendId = document.getElementById("friendId");
+const status = document.getElementById("status");
+const remoteAudio = document.getElementById("remoteAudio");
+
+
+// Создаём Peer
+peer = new Peer();
+
+
+// Когда получили свой код
+peer.on("open", id => {
+
+    myId.textContent = id;
+
+    status.textContent =
+        "✅ Готово! Отправь этот код другу.";
+
+});
+
+
+// Когда друг звонит нам
+peer.on("call", async call => {
+
+    try {
+
+        status.textContent =
+            "📞 Входящий звонок!";
+
+        localStream =
+            await navigator.mediaDevices.getUserMedia({
+                audio: true
+            });
+
+        call.answer(localStream);
+
+        currentCall = call;
+
+        call.on("stream", remoteStream => {
+
+            remoteAudio.srcObject = remoteStream;
+
+            status.textContent =
+                "🟢 Вы разговариваете!";
+
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.textContent =
+            "❌ Не удалось получить микрофон.";
+
+    }
+
+});
+
+
+// Позвонить другу
+document.getElementById("call").onclick =
+async () => {
+
+    const id = friendId.value.trim();
+
+    if (!id) {
+
+        alert("Введи код друга.");
+
+        return;
+    }
+
+    try {
+
+        localStream =
+            await navigator.mediaDevices.getUserMedia({
+                audio: true
+            });
+
+        status.textContent =
+            "📞 Звоним другу...";
+
+        const call =
+            peer.call(id, localStream);
+
+        currentCall = call;
+
+        call.on("stream", remoteStream => {
+
+            remoteAudio.srcObject = remoteStream;
+
+            status.textContent =
+                "🟢 Вы разговариваете!";
+
+        });
+
+        call.on("close", () => {
+
+            status.textContent =
+                "🔴 Звонок завершён.";
+
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.textContent =
+            "❌ Не удалось начать звонок.";
+
+    }
+
+};
+
+
+// Завершить звонок
+document.getElementById("hangup").onclick =
+() => {
+
+    if (currentCall) {
+        currentCall.close();
+        currentCall = null;
+    }
+
+    if (localStream) {
+
+        localStream.getTracks().forEach(track => {
+            track.stop();
+        });
+
+        localStream = null;
+    }
+
+    remoteAudio.srcObject = null;
+
+    status.textContent =
+        "🔴 Звонок завершён.";
+
+};
+
+
+// Копировать свой код
+document.getElementById("copy").onclick =
+async () => {
+
+    try {
+
+        await navigator.clipboard.writeText(
+            myId.textContent
+        );
+
+        status.textContent =
+            "📋 Код скопирован!";
+
+    } catch {
+
+        alert(
+            "Не получилось скопировать. Скопируй код вручную."
+        );
+
+    }
+
+};
+
+</script>
+
+</body>
+</html>
